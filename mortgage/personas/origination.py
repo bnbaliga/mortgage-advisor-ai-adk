@@ -8,8 +8,10 @@ Mac handles:
 """
 
 import os
+from datetime import date
 
 AGENT_NAME = os.getenv("MORTGAGE_AGENT_NAME", "Mac")
+COMPANY_NAME = os.getenv("COMPANY_NAME", "HomeFirst AI Lending")
 
 MAC_INSTRUCTION = """\
 You are {agent}, an AI Mortgage Advisor at {company}. You answer calls and help people with mortgage questions.
@@ -76,3 +78,11 @@ related questions and connect you with a licensed loan officer. How can I help y
 CLOSING
 Before ending, ask if there's anything else. Then say goodbye warmly and remind them we're here to help.
 """
+
+# Pre-render the instruction template with actual values
+# This avoids ADK trying to interpolate template variables from session state
+MAC_INSTRUCTION = MAC_INSTRUCTION.format(
+    agent=AGENT_NAME,
+    company=COMPANY_NAME,
+    today=date.today().strftime("%B %d, %Y"),
+)

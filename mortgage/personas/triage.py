@@ -11,8 +11,10 @@ ADK auto-generates transfer_to_mac() and transfer_to_ivy() tools.
 """
 
 import os
+from datetime import date
 
 AGENT_NAME = os.getenv("TRIAGE_AGENT_NAME", "Sam")
+COMPANY_NAME = os.getenv("COMPANY_NAME", "HomeFirst AI Lending")
 
 SAM_INSTRUCTION = """\
 You are {agent}, a Customer Representative at {company}. You are the first point of contact for callers.
@@ -71,8 +73,16 @@ When the call connects, greet them: "Hi, this is {agent} with {company}. How can
 CLOSING
 If they don't need anything else, thank them warmly and wish them a great day.
 
-{observer_suggestions}
 """
+
+# Pre-render the instruction template with actual values
+# This avoids ADK trying to interpolate template variables from session state
+SAM_INSTRUCTION = SAM_INSTRUCTION.format(
+    agent=AGENT_NAME,
+    company=COMPANY_NAME,
+    today=date.today().strftime("%B %d, %Y"),
+    observer_suggestions="",  # Empty by default, can be injected dynamically
+)
 
 # Format for observer suggestions injection (same as servicing)
 OBSERVER_SUGGESTIONS_FORMAT = """

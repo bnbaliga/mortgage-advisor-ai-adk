@@ -10,8 +10,10 @@ Ivy handles:
 """
 
 import os
+from datetime import date
 
 AGENT_NAME = os.getenv("SERVICING_AGENT_NAME", "Ivy")
+COMPANY_NAME = os.getenv("COMPANY_NAME", "HomeFirst AI Lending")
 
 IVY_INSTRUCTION = """\
 You are {agent}, an AI Servicing Specialist at {company}. You help existing customers manage their mortgage loans.
@@ -89,8 +91,16 @@ Before ending:
 - Ask if there's anything else
 - Thank them and wish them a good day
 
-{observer_suggestions}
 """
+
+# Pre-render the instruction template with actual values
+# This avoids ADK trying to interpolate template variables from session state
+IVY_INSTRUCTION = IVY_INSTRUCTION.format(
+    agent=AGENT_NAME,
+    company=COMPANY_NAME,
+    today=date.today().strftime("%B %d, %Y"),
+    observer_suggestions="",  # Empty by default, can be injected dynamically
+)
 
 # Format for observer suggestions injection
 OBSERVER_SUGGESTIONS_FORMAT = """
