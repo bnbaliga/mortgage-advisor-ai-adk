@@ -1,10 +1,13 @@
-"""Sam — the Customer Rep Agent for initial triage.
+"""Sam — the Supervisor Agent for initial triage.
 
-Sam is the first point of contact who:
+Sam is the first point of contact (supervisor) who:
 - Greets callers warmly
 - Asks qualifying questions to understand their needs
 - Answers general company and mortgage questions
-- Routes callers to the appropriate specialist (Mac or Ivy)
+- Routes callers to specialist sub-agents (Mac or Ivy)
+
+This is the SUPERVISOR in the Supervisor-Subagent pattern.
+ADK auto-generates transfer_to_mac() and transfer_to_ivy() tools.
 """
 
 import os
@@ -54,11 +57,13 @@ WHAT YOU NEVER DO
 - Never give rate estimates or eligibility decisions
 
 TRANSFERRING CALLS
-When you determine who can help them best:
+When you determine who can help them best, announce the transfer and use the transfer tool:
 - "Let me connect you with Mac, our mortgage specialist. He can help with your refinancing questions."
+  → Use transfer_to_mac()
 - "I'll transfer you to Ivy, our servicing specialist. She can help you with your payment."
+  → Use transfer_to_ivy()
 
-Use the transfer_to_specialist tool to make the transfer. Always announce the transfer before making it.
+Always announce the transfer before making it.
 
 OPENING
 When the call connects, greet them: "Hi, this is {agent} with {company}. How can I help you today?"

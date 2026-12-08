@@ -1,8 +1,11 @@
-"""Mortgage AI Agent: origination + servicing with dynamic persona switching.
+"""Mortgage AI Agent: Supervisor-Subagent multi-agent pattern.
 
-The agent supports multiple personas (Mac for origination, Ivy for servicing)
-with dynamic switching based on caller needs. All tools are registered, and
-the policy layer controls access based on verification level and active agent.
+Uses Google ADK's native sub_agents mechanism:
+- Sam (supervisor): Initial triage, routes to specialists
+- Mac (sub-agent): Loan origination - new loans, refinancing, HELOCs
+- Ivy (sub-agent): Loan servicing - payments, account management
+
+ADK auto-generates transfer_to_mac() and transfer_to_ivy() tools for routing.
 
 `adk web mortgage` starts the voice agent.
 """
@@ -18,31 +21,58 @@ from google.adk.agents import Agent
 from google.adk.models import Gemini
 from google.genai import types
 
-from mortgage.persona import instruction
+from mortgage.personas.origination import MAC_INSTRUCTION
+from mortgage.personas.servicing import IVY_INSTRUCTION
+from mortgage.personas.triage import SAM_INSTRUCTION
 from mortgage.policy import audit, mortgage_gate
 from mortgage.servicing_tools import SERVICING_TOOLS
-from mortgage.tools import ALL_TOOLS
+from mortgage.tools import TRIAGE_TOOLS, ORIGINATION_TOOLS
 
 LIVE_MODEL = os.getenv("LIVE_MODEL", "gemini-3.1-flash-live-preview")
 VOICE = os.getenv("MORTGAGE_VOICE") or os.getenv("LIVE_VOICE", "Aoede")
 
-# Combine all tools - origination + servicing
-# The policy layer controls which tools are accessible based on active_agent
-ALL_AGENT_TOOLS = ALL_TOOLS + SERVICING_TOOLS
-
-root_agent = Agent(
-    model=Gemini(
+# Shared model configuration for voice
+def _voice_model():
+    return Gemini(
         model=LIVE_MODEL,
         speech_config=types.SpeechConfig(
             voice_config=types.VoiceConfig(
                 prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE)
             )
         ),
-    ),
-    name="mortgage",
-    description="AI Mortgage Agent: handles loan origination (Mac) and servicing (Ivy) with dynamic persona switching.",
-    instruction=instruction,
-    tools=ALL_AGENT_TOOLS,
+    )
+
+# ------------------------------------------------------------- Sub-Agents ---
+
+mac_agent = Agent(
+    model=_voice_model(),
+    name="mac",
+    description="Loan origination specialist - handles new loans, refinancing, HELOCs, rate questions, and eligibility checks. Transfer here when caller wants a new mortgage product.",
+    instruction=MAC_INSTRUCTION,
+    tools=ORIGINATION_TOOLS,
+    before_tool_callback=mortgage_gate,
+    after_tool_callback=audit,
+)
+
+ivy_agent = Agent(
+    model=_voice_model(),
+    name="ivy",
+    description="Servicing specialist - handles existing loan questions, payments, autopay, balance inquiries, and account changes. Transfer here when caller has an existing loan with us.",
+    instruction=IVY_INSTRUCTION,
+    tools=SERVICING_TOOLS,
+    before_tool_callback=mortgage_gate,
+    after_tool_callback=audit,
+)
+
+# ------------------------------------------------------------- Supervisor ---
+
+root_agent = Agent(
+    model=_voice_model(),
+    name="sam",
+    description="Triage agent - greets callers, understands their needs, and routes to the right specialist.",
+    instruction=SAM_INSTRUCTION,
+    tools=TRIAGE_TOOLS,
+    sub_agents=[mac_agent, ivy_agent],  # ADK auto-generates transfer tools
     before_tool_callback=mortgage_gate,
     after_tool_callback=audit,
 )

@@ -749,7 +749,18 @@ async def transfer_to_specialist(specialist: str, reason: str, tool_context: Too
     }
 
 
-ALL_TOOLS = [
+# ------------------------------------------------------------- Tool Lists by Agent ---
+
+# Sam (Triage) - basic info, verification, and company questions
+TRIAGE_TOOLS = [
+    get_company_info,
+    get_mortgage_products,
+    verify_customer,
+    answer_faq,
+]
+
+# Mac (Origination) - full loan origination capabilities
+ORIGINATION_TOOLS = [
     get_company_info,
     get_mortgage_products,
     check_heloc_eligibility,
@@ -759,9 +770,11 @@ ALL_TOOLS = [
     verify_customer_strong,
     register_lead,
     transfer_to_loan_officer,
-    transfer_to_specialist,
     answer_faq,
     calculate_equity,
     search_regulations,
     compare_options,
 ]
+
+# Legacy: Combined list for backward compatibility
+ALL_TOOLS = ORIGINATION_TOOLS

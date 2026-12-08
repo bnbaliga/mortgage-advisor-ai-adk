@@ -1,12 +1,13 @@
-"""Agent routing logic for multi-persona support.
+"""Agent routing utilities for Supervisor-Subagent pattern.
 
-Routes calls to the appropriate agent persona based on:
-- Account state (existing customer with active loan → Ivy)
-- Intent detection (payment questions → servicing)
-- Explicit handoff requests
+With ADK's native sub_agents mechanism, routing is handled automatically:
+- Sam (supervisor) has transfer_to_mac() and transfer_to_ivy() auto-generated
+- Sub-agents receive context when transferred to
 
-Since Google ADK doesn't have native multi-agent support, we implement
-routing as dynamic persona switching via CallState.active_agent.
+This module provides:
+- AgentType enum for agent identification
+- Intent detection utilities (for analytics/logging)
+- Agent greeting helpers
 """
 
 from __future__ import annotations
