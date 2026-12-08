@@ -74,3 +74,46 @@ All documentation is available in HTML and DOCX formats in the `docs/` folder.
 - **Voice** uses Gemini Live native voices (`LIVE_VOICE`, default `Aoede`)
 - **Barge-in** is client-side for instant response when you interrupt
 - Requires a Gemini API key from AI Studio (not Vertex)
+
+
+Running Locally
+
+  1. Start the Mortgage Advisor Server
+
+  cd /Users/bnbaliga/Projects/Python/mortgage-advisor-ai-adk
+
+  # Start the server
+  uv run uvicorn mortgage.server:app --port 8000
+
+  The server will be available at:
+  - Web UI: http://localhost:8000 (tap microphone to talk)
+  - Health: http://localhost:8000/health
+  - WebSocket: ws://localhost:8000/ws
+
+  2. Run Test Caller (in a separate terminal)
+
+  cd /Users/bnbaliga/Projects/Python/mortgage-advisor-ai-adk
+
+  # Run all 6 test scenarios
+  uv run python scripts/test_caller_agent.py
+
+  # Run a specific scenario
+  uv run python scripts/test_caller_agent.py --scenario heloc_eligible
+
+  # Dry run (see scenarios without running)
+  uv run python scripts/test_caller_agent.py --dry-run
+
+  3. Verify in Langfuse (optional)
+
+  If you have Langfuse configured in .env:
+  uv run python scripts/verify_langfuse.py
+
+  Environment Variables (.env)
+
+  Make sure your .env file has:
+  GOOGLE_API_KEY=your-gemini-api-key
+
+  # Optional - for Langfuse observability
+  LANGFUSE_PUBLIC_KEY=pk-...
+  LANGFUSE_SECRET_KEY=sk-...
+  LANGFUSE_HOST=https://us.cloud.langfuse.com
