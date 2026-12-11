@@ -117,3 +117,42 @@ Running Locally
   LANGFUSE_PUBLIC_KEY=pk-...
   LANGFUSE_SECRET_KEY=sk-...
   LANGFUSE_HOST=https://us.cloud.langfuse.com
+
+
+How to Run It
+
+  # Grade all scenarios
+  python -m tests.evals.eval_runner
+
+  # Grade just one scenario
+  python -m tests.evals.eval_runner --scenario HELOC_TX_PRIMARY_ELIGIBLE
+
+  # Grade a category
+  python -m tests.evals.eval_runner --category origination
+
+  The Output (Report Card)
+
+  ======================================================================
+  HomeFirst AI - Evaluation Report
+  ======================================================================
+  SUMMARY
+  ----------------------------------------
+  Total Scenarios: 12
+  Passed: 11
+  Failed: 1
+  Pass Rate: 91.7%
+
+  METRICS
+  ----------------------------------------
+  Tool Accuracy:          95.0%
+  Response Completeness:  90.0%
+  Disclaimer Compliance:  100.0%
+  Regulatory Compliance:  95.0%
+
+  SCENARIO RESULTS
+  ----------------------------------------
+  [PASS] HELOC_TX_PRIMARY_ELIGIBLE
+         Tool: 100% | Response: 95%
+  [FAIL] PAYMENT_MISSING_DISCLAIMER
+         Tool: 100% | Response: 60%
+         ERROR: Required disclaimer not found
