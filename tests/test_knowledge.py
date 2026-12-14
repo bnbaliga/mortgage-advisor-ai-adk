@@ -10,7 +10,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
 from mortgage.knowledge.index import (
     KnowledgeIndex,
     Passage,

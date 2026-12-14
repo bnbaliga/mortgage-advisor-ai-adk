@@ -18,7 +18,7 @@
 | P8: Deployment & Observability | 3/5 | No cost targets | Added cost tracking module | ⚠️ Built, not wired to live calls |
 | P9: Debugging & Error Handling | 3/5 | Security events not separated | Added security audit log | ✅ Done |
 
-**Test Coverage**: 230 tests passing (including 30 guardrails tests)
+**Test Coverage**: 246 tests passing (including 30 guardrails tests and 16 cost tracking tests)
 
 ### Known Remaining Work
 
@@ -325,7 +325,7 @@ docs/
 ├── ARCHITECTURE_CLARIFICATION.md    (new)
 ├── COMPLIANCE_TRACEABILITY.md       (new)
 ├── EVALUATION_RESPONSE.md           (new - this file)
-└── IMPROVEMENT_PLAN.md              (new)
+└── archive/IMPROVEMENT_PLAN.md      (new)
 
 mortgage/
 ├── guardrails.py                    (new)

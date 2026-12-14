@@ -6,9 +6,9 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
+from mortgage.mortgage import MortgageStore
 
 from mortgage import tools
-from mortgage.mortgage import MortgageStore
 
 
 # Test times with timezone awareness
