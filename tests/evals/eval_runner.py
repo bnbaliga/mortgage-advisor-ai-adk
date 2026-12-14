@@ -17,7 +17,6 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 # Load golden test scenarios
 SCENARIOS_PATH = Path(__file__).parent / "golden_conversations.json"
@@ -387,9 +386,15 @@ def run_evaluation(
     failed = total - passed
 
     avg_tool_accuracy = sum(r.tool_accuracy for r in results) / total if total > 0 else 0
-    avg_response_completeness = sum(r.response_completeness for r in results) / total if total > 0 else 0
-    avg_disclaimer_compliance = sum(r.disclaimer_compliance for r in results) / total if total > 0 else 0
-    regulatory_pass_rate = sum(1 for r in results if r.regulatory_compliance) / total if total > 0 else 0
+    avg_response_completeness = (
+        sum(r.response_completeness for r in results) / total if total > 0 else 0
+    )
+    avg_disclaimer_compliance = (
+        sum(r.disclaimer_compliance for r in results) / total if total > 0 else 0
+    )
+    regulatory_pass_rate = (
+        sum(1 for r in results if r.regulatory_compliance) / total if total > 0 else 0
+    )
 
     return EvalReport(
         timestamp=datetime.now().isoformat(),
@@ -459,7 +464,9 @@ def save_report(report: EvalReport, path: Path | None = None):
 def main():
     parser = argparse.ArgumentParser(description="Run AI evaluation scenarios")
     parser.add_argument("--scenario", help="Run specific scenario by ID")
-    parser.add_argument("--category", help="Run scenarios in category (origination/servicing/security)")
+    parser.add_argument(
+        "--category", help="Run scenarios in category (origination/servicing/security)"
+    )
     parser.add_argument("--report", action="store_true", help="Generate report only")
     parser.add_argument("--output", help="Output path for JSON report")
 

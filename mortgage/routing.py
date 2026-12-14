@@ -194,7 +194,7 @@ def get_agent_greeting(agent: AgentType, company_name: str, agent_name: str) -> 
         Greeting string for the agent
     """
     if agent == AgentType.TRIAGE:
-        return f"Hi, this is {agent_name} with {company_name}. " "How can I help you today?"
+        return f"Hi, this is {agent_name} with {company_name}. How can I help you today?"
 
     if agent == AgentType.SERVICING:
         return (

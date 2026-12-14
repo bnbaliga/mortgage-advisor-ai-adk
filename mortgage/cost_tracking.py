@@ -225,8 +225,12 @@ class CostTracker:
             "total_cost_usd": round(total_cost, 4),
             "avg_cost_per_call": round(avg_cost, 4),
             "avg_duration_seconds": round(avg_duration, 1),
-            "calls_over_target": sum(1 for c in completed if c.cost_usd > self.targets.target_cost_per_call),
-            "calls_over_max": sum(1 for c in completed if c.cost_usd > self.targets.max_cost_per_call),
+            "calls_over_target": sum(
+                1 for c in completed if c.cost_usd > self.targets.target_cost_per_call
+            ),
+            "calls_over_max": sum(
+                1 for c in completed if c.cost_usd > self.targets.max_cost_per_call
+            ),
             "targets": {
                 "max_per_call": self.targets.max_cost_per_call,
                 "target_per_call": self.targets.target_cost_per_call,

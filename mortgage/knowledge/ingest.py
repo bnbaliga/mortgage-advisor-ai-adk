@@ -157,9 +157,9 @@ class RobotsChecker:
             try:
                 rp.set_url(robots_url)
                 rp.read()
-            except Exception:
+            except Exception as e:
                 # If we can't read robots.txt, assume allowed
-                pass
+                log.debug("Could not read %s: %s", robots_url, e)
             self._parsers[base] = rp
 
         return self._parsers[base].can_fetch(self.user_agent, url)
