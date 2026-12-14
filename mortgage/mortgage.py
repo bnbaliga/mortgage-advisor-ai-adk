@@ -320,9 +320,9 @@ def _hhmm(s: str) -> time:
 def format_currency(amount: float) -> str:
     """Format as spoken currency."""
     if amount >= 1_000_000:
-        return f"${amount/1_000_000:.1f} million"
+        return f"${amount / 1_000_000:.1f} million"
     if amount >= 1_000:
-        return f"${amount/1_000:.0f} thousand"
+        return f"${amount / 1_000:.0f} thousand"
     return f"${amount:.0f}"
 
 

@@ -14,6 +14,7 @@ import asyncio
 import json
 import logging
 import os
+import platform
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,9 +33,15 @@ from google.genai import types
 
 from mortgage import events, tools
 from mortgage.agent import LIVE_MODEL, VOICE, root_agent
+from mortgage.observability import (
+    finalize_session,
+    get_langfuse,
+    init_langfuse,
+    record_usage,
+    trace_session,
+)
 from mortgage.persona import AGENT_NAME
 from mortgage.usage import COMPRESSION_TRIGGER, Usage, server_totals
-from mortgage.observability import init_langfuse, trace_session, get_langfuse, record_usage, finalize_session
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -135,7 +142,7 @@ async def info():
         "voice": VOICE,
         "started_at": START_TIMESTAMP,
         "uptime_seconds": round(time.time() - START_TIME, 2),
-        "python_version": os.popen("python --version 2>&1").read().strip(),
+        "python_version": f"Python {platform.python_version()}",
     }
 
 
@@ -194,28 +201,31 @@ def _friendly(exc: BaseException) -> tuple[str, str]:
 
     # Import traceback for detailed error info
     import traceback
+
     stack_trace = traceback.format_exc()
 
-    if "API key" in full_error or "API_KEY" in full_error or "401" in full_error or "403" in full_error:
+    if (
+        "API key" in full_error
+        or "API_KEY" in full_error
+        or "401" in full_error
+        or "403" in full_error
+    ):
         return (
             "The Gemini API key was rejected — check GOOGLE_API_KEY in .env (AI Studio key, not Vertex).",
-            stack_trace
+            stack_trace,
         )
     if "404" in full_error and "model" in full_error.lower():
         return (
             f"The live model '{LIVE_MODEL}' wasn't found — check LIVE_MODEL in .env.",
-            stack_trace
+            stack_trace,
         )
     if "KeyError" in full_error:
         return (
             "An internal error occurred while processing your request. Our team has been notified.",
-            f"Missing key in data structure:\n{full_error}\n\n{stack_trace}"
+            f"Missing key in data structure:\n{full_error}\n\n{stack_trace}",
         )
 
-    return (
-        "An unexpected error occurred during the call.",
-        f"{full_error}\n\n{stack_trace}"
-    )
+    return ("An unexpected error occurred during the call.", f"{full_error}\n\n{stack_trace}")
 
 
 @app.websocket("/ws")
@@ -236,7 +246,7 @@ async def ws(websocket: WebSocket):
     # Create Langfuse trace for this session
     lf_trace = trace_session(
         session_id=call_id,
-        metadata={"model": LIVE_MODEL, "voice": VOICE, "environment": ENVIRONMENT}
+        metadata={"model": LIVE_MODEL, "voice": VOICE, "environment": ENVIRONMENT},
     )
 
     async def send(obj: dict):
@@ -339,8 +349,8 @@ async def ws(websocket: WebSocket):
                 try:
                     friendly_msg, details = _friendly(exc)
                     await send({"type": "error", "message": friendly_msg, "details": details})
-                except Exception:
-                    pass
+                except Exception as send_exc:
+                    log.debug("call %s: could not send error to client: %r", call_id[:8], send_exc)
         for t in pending:
             t.cancel()
         await asyncio.gather(*pending, return_exceptions=True)

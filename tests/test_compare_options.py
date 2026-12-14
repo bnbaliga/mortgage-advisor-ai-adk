@@ -5,7 +5,6 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
-
 from mortgage.mortgage import MortgageError, MortgageStore
 
 # --- Fixtures ---
@@ -710,9 +709,9 @@ class TestCompareOptionsEligibility:
 
         # HELOC should NOT be in options
         heloc_options = [o for o in result["options"] if o["product"] == "heloc"]
-        assert (
-            len(heloc_options) == 0
-        ), "HELOC should be excluded when has_existing_cashout=True in TX"
+        assert len(heloc_options) == 0, (
+            "HELOC should be excluded when has_existing_cashout=True in TX"
+        )
 
         # HELOC should be in excluded list with reason
         assert "excluded" in result
@@ -789,9 +788,9 @@ class TestCompareOptionsEligibility:
 
         # Cash-out should NOT be in options
         cashout_options = [o for o in result["options"] if o["product"] == "cash_out_refi"]
-        assert (
-            len(cashout_options) == 0
-        ), "Cash-out should be excluded within 365 days of last cash-out in TX"
+        assert len(cashout_options) == 0, (
+            "Cash-out should be excluded within 365 days of last cash-out in TX"
+        )
 
         # Should be in excluded list
         assert "excluded" in result
@@ -820,9 +819,9 @@ class TestCompareOptionsEligibility:
 
         # Cash-out should be available
         cashout_options = [o for o in result["options"] if o["product"] == "cash_out_refi"]
-        assert (
-            len(cashout_options) > 0
-        ), "Cash-out should be available after 365 days since last cash-out"
+        assert len(cashout_options) > 0, (
+            "Cash-out should be available after 365 days since last cash-out"
+        )
 
     def test_uses_state_specific_cashout_max_ltv(self, store_with_rates):
         """Uses state's cashout_rules.max_ltv instead of hardcoded 80."""

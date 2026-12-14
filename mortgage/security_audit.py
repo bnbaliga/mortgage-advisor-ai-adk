@@ -15,7 +15,6 @@ Security events are logged to a dedicated file for easy auditing.
 import json
 import logging
 import os
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -46,7 +45,9 @@ def _get_security_logger() -> logging.Logger:
     file_handler.setLevel(logging.INFO)
 
     # Structured format: timestamp | level | event_type | session_id | details
-    formatter = logging.Formatter("%(asctime)s | %(levelname)s | %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+    formatter = logging.Formatter(
+        "%(asctime)s | %(levelname)s | %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+    )
     file_handler.setFormatter(formatter)
 
     _security_logger.addHandler(file_handler)
@@ -171,7 +172,9 @@ def log_verification_success(session_id: str, verification_type: str, customer_i
     )
 
 
-def log_verification_failed(session_id: str, verification_type: str, reason: str, attempt_number: int):
+def log_verification_failed(
+    session_id: str, verification_type: str, reason: str, attempt_number: int
+):
     """Log failed verification attempt."""
     log_security_event(
         SecurityEventType.VERIFICATION_FAILED,
@@ -268,7 +271,9 @@ def read_recent_events(limit: int = 100) -> list[dict]:
                                 "level": level,
                                 "event_type": event_parts[0],
                                 "session_id": event_parts[1],
-                                "details": json.loads(event_parts[2]) if len(event_parts) > 2 else {},
+                                "details": json.loads(event_parts[2])
+                                if len(event_parts) > 2
+                                else {},
                             }
                         )
             except (json.JSONDecodeError, IndexError):

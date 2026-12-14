@@ -26,10 +26,11 @@ from mortgage.personas.servicing import IVY_INSTRUCTION
 from mortgage.personas.triage import SAM_INSTRUCTION
 from mortgage.policy import audit, mortgage_gate
 from mortgage.servicing_tools import SERVICING_TOOLS
-from mortgage.tools import TRIAGE_TOOLS, ORIGINATION_TOOLS
+from mortgage.tools import ORIGINATION_TOOLS, TRIAGE_TOOLS
 
 LIVE_MODEL = os.getenv("LIVE_MODEL", "gemini-3.1-flash-live-preview")
 VOICE = os.getenv("MORTGAGE_VOICE") or os.getenv("LIVE_VOICE", "Aoede")
+
 
 # Shared model configuration for voice
 def _voice_model():
@@ -41,6 +42,7 @@ def _voice_model():
             )
         ),
     )
+
 
 # ------------------------------------------------------------- Sub-Agents ---
 

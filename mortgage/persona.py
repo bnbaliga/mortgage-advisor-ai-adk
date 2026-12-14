@@ -11,7 +11,6 @@ Agent structure:
 Policy is deliberately NOT in here — see policy.py.
 """
 
-import os
 from pathlib import Path
 
 from dotenv import load_dotenv
