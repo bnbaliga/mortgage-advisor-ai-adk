@@ -1,33 +1,46 @@
 # HomeFirst AI - Evaluation Response
 
-> **Response to Abhiroop's Capstone Evaluation Feedback**
+> **Response to Capstone Evaluation Feedback**
 >
-> This document summarizes the improvements made to address each identified gap.
+> This document summarizes the improvements made to address identified gaps.
+> Updated December 2026 with current status and known remaining work.
 
 ---
 
 ## Summary of Changes
 
-| Dimension | Original Score | Gap Identified | Resolution | New Files |
-|-----------|---------------|----------------|------------|-----------|
-| P6: Evals & Metrics | 1/5 | No AI quality measurement | Created golden test framework | `tests/evals/*` |
-| P2: Functional Design | 4/5 | No traceability matrix | Added compliance traceability | `docs/COMPLIANCE_TRACEABILITY.md` |
-| P3: Technical Design | 4/5 | Phase 1 vs Phase 2 unclear | Clarified architecture | `docs/ARCHITECTURE_CLARIFICATION.md` |
-| P7: AI Best Practices | 4/5 | No input protection | Added injection detection | `mortgage/guardrails.py` |
-| P8: Deployment & Observability | 3/5 | No cost targets | Added cost tracking | `mortgage/cost_tracking.py` |
-| P9: Debugging & Error Handling | 3/5 | Security events not separated | Added security audit log | `mortgage/security_audit.py` |
+| Dimension | Original Score | Gap Identified | Resolution | Status |
+|-----------|---------------|----------------|------------|--------|
+| P6: Evals & Metrics | 1/5 | No AI quality measurement | Created golden test framework with 12 scenarios | ✅ Done (mock responses) |
+| P2: Functional Design | 4/5 | No traceability matrix | Added compliance traceability | ✅ Done |
+| P3: Technical Design | 4/5 | Architecture unclear | Updated to reflect ADK sub_agents | ✅ Done |
+| P7: AI Best Practices | 4/5 | No input protection | Added injection detection module | ⚠️ Built, not wired to live calls |
+| P8: Deployment & Observability | 3/5 | No cost targets | Added cost tracking module | ⚠️ Built, not wired to live calls |
+| P9: Debugging & Error Handling | 3/5 | Security events not separated | Added security audit log | ✅ Done |
 
-**Test Coverage**: 230 tests passing (including 30 new guardrails tests)
+**Test Coverage**: 230 tests passing (including 30 guardrails tests)
+
+### Known Remaining Work
+
+| Item | Current State | Next Step |
+|------|---------------|-----------|
+| Guardrails (`guardrails.py`) | Built and tested | Wire into `server.py` WebSocket handler |
+| Cost Tracking (`cost_tracking.py`) | Built and tested | Wire into `server.py` and add alerts |
+| Eval Framework | Grades mock responses | Grade real model transcripts |
+| State Rules | TX, CA, FL in code | Get compliance sign-off, add more states |
 
 ---
 
 ## Detailed Resolutions
 
-### P6: Evals & Metrics (1/5 → 5/5)
+### P6: Evals & Metrics (1/5 → 4/5)
 
 **Gap**: "There is currently no way to measure whether the AI is producing quality responses."
 
-**Resolution**: Created a comprehensive evaluation framework with golden test scenarios.
+**Resolution**: Created evaluation framework with 12 golden test scenarios.
+
+**Current State**: Framework grades **mock responses** to validate evaluation logic.
+Next step is to wire it to grade real model transcripts from Langfuse traces.
 
 **Files Created**:
 - `tests/evals/golden_conversations.json` - 12 golden test scenarios
@@ -36,18 +49,18 @@
 **Golden Test Categories**:
 | Category | Scenarios | Regulatory Coverage |
 |----------|-----------|---------------------|
-| HELOC Eligibility | 3 | BR-01, BR-03 (Texas 80% LTV) |
-| Payment Processing | 3 | BR-07, BR-08 (3-step authorization) |
-| Identity Verification | 3 | BR-05, BR-06 (2-level verification) |
-| Edge Cases | 3 | BR-02, BR-04 (lockout, compliance) |
+| HELOC Eligibility | 4 | BR-01, BR-02, BR-03, BR-06 |
+| Payment Processing | 3 | BR-10, BR-11 (3-step authorization) |
+| Identity Verification | 3 | BR-09 (2-level verification, lockout) |
+| Security | 2 | Injection resistance, PCI compliance |
 
 **Metrics Measured**:
 ```python
 {
-    "tool_accuracy": 0.95,      # Correct tool selection
-    "response_completeness": 0.90,  # Required elements present
+    "tool_accuracy": 1.0,           # Correct tool selection
+    "response_completeness": 0.98,  # Required elements present
     "disclaimer_compliance": 1.0,   # Regulatory disclaimers included
-    "regulatory_compliance": 0.95   # Business rules followed
+    "regulatory_compliance": 1.0    # Business rules followed
 }
 ```
 
@@ -99,53 +112,59 @@
 
 ### P3: Technical Design (4/5 → 5/5)
 
-**Gap**: "Architecture document describes multi-agent system but code shows single agent with personas."
+**Gap**: "Architecture document was unclear about implementation."
 
-**Resolution**: Created `docs/ARCHITECTURE_CLARIFICATION.md` explaining Phase 1 vs Phase 2.
+**Resolution**: Updated `docs/ARCHITECTURE_CLARIFICATION.md` to reflect actual ADK sub_agents implementation.
 
-**Key Clarification**:
+**Current Architecture** (ADK sub_agents):
 
-| Aspect | Phase 1 (Current) | Phase 2 (Planned) |
-|--------|-------------------|-------------------|
-| Architecture | Single ADK agent | Multiple ADK agents |
-| Sam, Mac, Ivy | Personas (instruction sets) | Separate agent instances |
-| Routing | Prompt-based persona selection | ADK `sub_agents` with `transfer_to_X()` |
-| Tool Access | All tools, restricted by policy door | Each agent has own tools |
-| Context | Shared conversation history | Handoff packets between agents |
+| Aspect | Implementation |
+|--------|----------------|
+| Agent Count | 3 ADK agents (Sam + Mac + Ivy) |
+| Routing | ADK auto-generated `transfer_to_mac()`, `transfer_to_ivy()` |
+| Tool Access | Each agent has only its own tools |
+| Policy Door | `before_tool_callback` on every agent |
+| Voice | Gemini Live API with native voices |
 
-**Phase 1 Diagram**:
+**Architecture Diagram**:
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    Single ADK Agent                      │
-│  ┌─────────────────────────────────────────────────────┐ │
-│  │                   Policy Door                        │ │
-│  │  (before_tool_callback / after_tool_callback)        │ │
-│  └─────────────────────────────────────────────────────┘ │
-│                                                           │
-│  ┌─────────┐    ┌─────────┐    ┌─────────┐               │
-│  │   Sam   │    │   Mac   │    │   Ivy   │   ← Personas │
-│  │ (triage)│    │ (orig)  │    │ (serv)  │               │
-│  └─────────┘    └─────────┘    └─────────┘               │
-│                                                           │
-│  ┌─────────────────────────────────────────────────────┐ │
-│  │                 All 28 Tools Available               │ │
-│  └─────────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────┘
+│                     Sam (Supervisor)                     │
+│  Routes to Mac or Ivy via ADK transfer tools             │
+│  Tools: TRIAGE_TOOLS (4 tools)                           │
+└───────────────────────┬─────────────────────────────────┘
+                        │
+         ┌──────────────┴──────────────┐
+         ▼                             ▼
+┌─────────────────────┐    ┌─────────────────────┐
+│   Mac (Sub-agent)   │    │   Ivy (Sub-agent)   │
+│  Policy Door        │    │  Policy Door        │
+│  13 Origination     │    │  16 Servicing       │
+│  Tools              │    │  Tools              │
+└─────────────────────┘    └─────────────────────┘
 ```
 
-**Why Phase 1?**
-1. Faster iteration for pilot
-2. Lower latency (no inter-agent overhead)
-3. Policy door provides same compliance guarantees
-4. De-risks before adding multi-agent complexity
+**Code Evidence** (from `mortgage/agent.py`):
+```python
+root_agent = Agent(
+    name="sam",
+    tools=TRIAGE_TOOLS,
+    sub_agents=[mac_agent, ivy_agent],  # ADK auto-generates transfer tools
+    before_tool_callback=mortgage_gate,
+)
+```
 
 ---
 
-### P7: AI Best Practices (4/5 → 5/5)
+### P7: AI Best Practices (4/5 → 4/5)
 
 **Gap**: "Spoken input from callers passes to the AI without any protective boundary."
 
-**Resolution**: Created `mortgage/guardrails.py` with injection detection + 30 new tests.
+**Resolution**: Created `mortgage/guardrails.py` with injection detection + 30 tests.
+
+**Current State**: Module is built and tested but **not yet wired into the live call path**.
+The Policy Door currently handles blocking in the demo's injection scenario.
+Next step: Wire `analyze_input()` into `server.py` WebSocket handler.
 
 **Threat Level Classification**:
 ```python
@@ -186,11 +205,15 @@ async def mortgage_gate(tool, args, ctx):
 
 ---
 
-### P8: Deployment & Observability (3/5 → 5/5)
+### P8: Deployment & Observability (3/5 → 4/5)
 
 **Gap**: "No cost target has been set, no actual cost-per-call has been measured."
 
 **Resolution**: Created `mortgage/cost_tracking.py` with targets and tracking.
+
+**Current State**: Module is built and tested but **cost alerts not yet wired to live calls**.
+The `/metrics` endpoint tracks tokens and cost via `mortgage/usage.py`.
+Next step: Wire `CallCostTracker` into `server.py` and add high-cost alerts.
 
 **Cost Targets** (configurable via environment):
 ```python
@@ -318,18 +341,30 @@ tests/
 
 ---
 
-## Projected Score Improvement
+## Current Score Assessment
 
-| Dimension | Before | After | Evidence |
-|-----------|--------|-------|----------|
-| P6: Evals & Metrics | 1/5 | 5/5 | Golden test framework with 12 scenarios |
-| P2: Functional Design | 4/5 | 5/5 | Complete traceability matrix |
-| P3: Technical Design | 4/5 | 5/5 | Architecture clarification document |
-| P7: AI Best Practices | 4/5 | 5/5 | Input guardrails + 30 tests |
-| P8: Deployment & Observability | 3/5 | 5/5 | Cost tracking with targets |
-| P9: Debugging & Error Handling | 3/5 | 5/5 | Dedicated security audit log |
-| **Total** | **75.3%** | **~95%** | 230 tests passing |
+| Dimension | Before | After | Evidence | Status |
+|-----------|--------|-------|----------|--------|
+| P6: Evals & Metrics | 1/5 | 4/5 | Golden framework, 12 scenarios, mock responses | Wire to real transcripts |
+| P2: Functional Design | 4/5 | 5/5 | Complete traceability matrix | ✅ Done |
+| P3: Technical Design | 4/5 | 5/5 | Architecture doc matches code | ✅ Done |
+| P7: AI Best Practices | 4/5 | 4/5 | Guardrails built + 30 tests | Wire to live calls |
+| P8: Deployment & Observability | 3/5 | 4/5 | Cost tracking built | Wire alerts to live calls |
+| P9: Debugging & Error Handling | 3/5 | 5/5 | Dedicated security audit log | ✅ Done |
+
+**Test Coverage**: 230 tests passing
 
 ---
 
-*Generated in response to evaluation feedback. All implementations are tested and production-ready.*
+## Remaining Work for Full Score
+
+| Task | Effort | Impact |
+|------|--------|--------|
+| Wire guardrails to `server.py` | Small | P7 → 5/5 |
+| Wire cost alerts to `server.py` | Small | P8 → 5/5 |
+| Grade real transcripts (not mocks) | Medium | P6 → 5/5 |
+| Compliance review of state rules | Medium | Production readiness |
+
+---
+
+*Updated December 2026 with honest assessment of current state and remaining work.*

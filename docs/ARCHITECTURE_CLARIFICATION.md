@@ -1,101 +1,20 @@
-# Architecture Clarification: Phase 1 vs Phase 2
+# Architecture: Multi-Agent Voice System
 
-> **Purpose**: This document clarifies the difference between the Phase 1 implementation
-> (what is running today) and the Phase 2 architecture (what is planned).
->
-> This addresses the P3 gap: "The architecture document describes a more sophisticated
-> multi-agent system than what is actually running today."
+> **Purpose**: This document describes the current production architecture using
+> Google ADK's native `sub_agents` mechanism for multi-agent orchestration.
 
 ---
 
-## Phase 1: Current Implementation (Single Agent with Personas)
+## Current Implementation: ADK Sub-Agents
 
-### What Is Running Today
-
-Phase 1 uses a **single ADK agent with persona switching**, not separate agents:
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Single ADK Agent                          │
-│  ┌─────────────────────────────────────────────────────────┐ │
-│  │                   Policy Door                            │ │
-│  │  (before_tool_callback / after_tool_callback)            │ │
-│  └─────────────────────────────────────────────────────────┘ │
-│                                                               │
-│  ┌─────────┐    ┌─────────┐    ┌─────────┐                   │
-│  │   Sam   │    │   Mac   │    │   Ivy   │   ← Personas     │
-│  │ (triage)│    │ (orig)  │    │ (serv)  │     (instruction │
-│  └─────────┘    └─────────┘    └─────────┘       sets)       │
-│                                                               │
-│  ┌─────────────────────────────────────────────────────────┐ │
-│  │                 All 28 Tools Available                   │ │
-│  │  (Access controlled by persona via agent gating)         │ │
-│  └─────────────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### Key Phase 1 Characteristics
-
-| Aspect | Phase 1 Implementation |
-|--------|------------------------|
-| **Agent Count** | Single ADK agent |
-| **Sam, Mac, Ivy** | Personas (instruction sets), not separate agents |
-| **Routing** | Prompt-based persona selection within single agent |
-| **Tool Access** | All tools available, restricted by policy door agent gating |
-| **Context** | Shared conversation context (single agent maintains full history) |
-| **Handoffs** | Persona switch (instruction change), not agent transfer |
-| **Latency** | Lower (no inter-agent communication) |
-
-### Why This Design?
-
-1. **Simplicity**: Single agent is easier to deploy and debug
-2. **Latency**: No inter-agent calls means faster voice response
-3. **Context**: Full conversation history always available
-4. **Sufficient for Pilot**: Policy door provides same compliance guarantees
-
-### Code Evidence
-
-From `mortgage/agent.py`:
-```python
-# Single agent with persona-specific instructions
-agent = Agent(
-    model=model,
-    name="mortgage_advisor",
-    instruction=get_persona_instructions(active_persona),  # Switches based on context
-    tools=ALL_TOOLS,  # All tools available
-    before_tool_callback=mortgage_gate,  # Policy door controls access
-    after_tool_callback=audit,
-)
-```
-
-From `mortgage/policy.py`:
-```python
-# Agent gating is advisory, not enforced - policy door handles blocking
-AGENT_TOOL_ACCESS = {
-    "origination": {"check_heloc_eligibility", "get_rate_estimate", ...},
-    "servicing": {"get_loan_balance", "prepare_payment", ...},
-}
-
-# In mortgage_gate:
-allowed_tools = AGENT_TOOL_ACCESS.get(call.active_agent, set())
-if name not in allowed_tools:
-    log.debug("Tool %s not in agent %s's toolset", name, call.active_agent)
-    # Note: Doesn't hard-block - just logs. Policy door handles real blocking.
-```
-
----
-
-## Phase 2: Planned Architecture (True Multi-Agent)
-
-### What Is Planned
-
-Phase 2 will use **ADK's native sub_agents mechanism** with separate agent instances:
+The system uses **ADK's native sub_agents pattern** with a supervisor and two specialist agents:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                     Sam (Supervisor)                         │
 │  ┌─────────────────────────────────────────────────────────┐ │
 │  │  Routes to: Mac or Ivy via transfer_to_X() tools        │ │
+│  │  Tools: get_company_info, answer_faq, TRIAGE_TOOLS      │ │
 │  └─────────────────────────────────────────────────────────┘ │
 └───────────────────────┬─────────────────────────────────────┘
                         │
@@ -106,110 +25,141 @@ Phase 2 will use **ADK's native sub_agents mechanism** with separate agent insta
 │  ┌───────────────┐  │    │  ┌───────────────┐  │
 │  │  Policy Door  │  │    │  │  Policy Door  │  │
 │  └───────────────┘  │    │  └───────────────┘  │
-│  Origination Tools  │    │  Servicing Tools    │
+│  13 Origination     │    │  16 Servicing       │
+│  Tools              │    │  Tools              │
 └─────────────────────┘    └─────────────────────┘
-         │                             │
-         └──────────────┬──────────────┘
-                        ▼
-            ┌─────────────────────┐
-            │  LO Agent (Phase 2) │
-            │  Licensed Officer   │
-            │  Support Agent      │
-            └─────────────────────┘
 ```
 
-### Key Phase 2 Characteristics
+### Code Evidence
 
-| Aspect | Phase 2 Implementation |
-|--------|------------------------|
-| **Agent Count** | Multiple ADK agents (Sam + Mac + Ivy + LO Agent) |
-| **Sam, Mac, Ivy** | Separate agent instances with own state |
+From `mortgage/agent.py`:
+```python
+# Sub-agents with their own tools and policy doors
+mac_agent = Agent(
+    model=_voice_model(),
+    name="mac",
+    description="Loan origination specialist...",
+    instruction=MAC_INSTRUCTION,
+    tools=ORIGINATION_TOOLS,
+    before_tool_callback=mortgage_gate,
+    after_tool_callback=audit,
+)
+
+ivy_agent = Agent(
+    model=_voice_model(),
+    name="ivy",
+    description="Servicing specialist...",
+    instruction=IVY_INSTRUCTION,
+    tools=SERVICING_TOOLS,
+    before_tool_callback=mortgage_gate,
+    after_tool_callback=audit,
+)
+
+# Supervisor with sub_agents - ADK auto-generates transfer tools
+root_agent = Agent(
+    model=_voice_model(),
+    name="sam",
+    instruction=SAM_INSTRUCTION,
+    tools=TRIAGE_TOOLS,
+    sub_agents=[mac_agent, ivy_agent],  # ADK auto-generates transfer_to_mac(), transfer_to_ivy()
+    before_tool_callback=mortgage_gate,
+    after_tool_callback=audit,
+)
+```
+
+---
+
+## Key Architectural Characteristics
+
+| Aspect | Implementation |
+|--------|----------------|
+| **Agent Count** | 3 ADK agents (Sam + Mac + Ivy) |
 | **Routing** | ADK auto-generated `transfer_to_mac()`, `transfer_to_ivy()` tools |
 | **Tool Access** | Each agent has only its own tools |
-| **Context** | Handoff packet passed between agents |
-| **Handoffs** | True agent transfer via `sub_agents` mechanism |
-| **Latency** | Higher (agent switch overhead) but more scalable |
+| **Policy Door** | `before_tool_callback` on every agent |
+| **Context** | ADK manages handoff between agents |
+| **Voice** | Gemini Live API with native voices |
 
-### ADK Sub-agent Pattern
+---
+
+## Agent Responsibilities
+
+### Sam (Supervisor/Triage)
+- Greets callers and understands their needs
+- Routes to Mac for origination (new loans, HELOCs, rates)
+- Routes to Ivy for servicing (payments, balance, account changes)
+- 4 triage tools
+
+### Mac (Origination Specialist)
+- HELOC eligibility checks with state rules
+- Rate estimates with required disclaimers
+- Product comparisons
+- Lead registration for loan officers
+- 13 origination tools
+
+### Ivy (Servicing Specialist)
+- Identity verification (basic and strong)
+- Balance and payoff inquiries
+- Payment processing (3-step authorization)
+- Autopay setup and management
+- 16 servicing tools
+
+---
+
+## Policy Door Pattern
+
+Every tool call passes through the policy door (`mortgage_gate`) which enforces:
+
+1. **Agent Access**: Tools restricted to appropriate agent
+2. **Verification Level**: Basic or strong verification required
+3. **Lockout**: Account locked after 3 failed verification attempts
+4. **Payment Authorization**: 3-step flow (prepare → readback → confirm)
+5. **Input Validation**: Credit scores, LTV percentages, payment amounts
+6. **Audit Trail**: All decisions logged
 
 ```python
-# Phase 2: True multi-agent with ADK sub_agents
-sam = Agent(
-    name="sam",
-    instruction="You are Sam, the triage agent...",
-    tools=[get_company_info, answer_faq],
-    sub_agents=[mac_agent, ivy_agent],  # ADK auto-generates transfer tools
-)
+async def mortgage_gate(tool, args, ctx):
+    # Check verification level
+    if tool.name in STRONG_VERIFICATION_TOOLS:
+        if not call.verified_strong:
+            return {"result": "blocked", "code": "need_strong_verification"}
 
-mac = Agent(
-    name="mac",
-    instruction="You are Mac, the origination specialist...",
-    tools=[check_heloc_eligibility, get_rate_estimate, ...],
-    before_tool_callback=mortgage_gate,
-)
+    # Check lockout
+    if call.locked:
+        return {"result": "blocked", "code": "locked"}
 
-# ADK automatically creates transfer_to_mac() and transfer_to_ivy()
+    # Check payment authorization
+    if tool.name == "confirm_payment":
+        if not call.pending_authorization:
+            return {"result": "blocked", "code": "no_pending_payment"}
+        if not args.get("authorized"):
+            return {"result": "blocked", "code": "not_authorized"}
+
+    return None  # Allow tool execution
 ```
 
-### Phase 2 Additional Features
-
-1. **LO Agent**: New agent supporting licensed loan officers
-2. **MCP Integration**: Connect to LOS, CRM, pricing engines
-3. **Warm Handoffs**: Structured handoff packets with full context
-4. **A2A Protocol**: Standardized agent-to-agent communication
-
 ---
 
-## Migration Path
+## Future Enhancements
 
-| Step | Description |
-|------|-------------|
-| 1 | Phase 1 pilot validates business logic and compliance |
-| 2 | Refactor personas into separate agent classes |
-| 3 | Implement handoff packet structure |
-| 4 | Switch to ADK `sub_agents` mechanism |
-| 5 | Add LO Agent and MCP integrations |
-
----
-
-## FAQ
-
-### "Is the system production-ready with Phase 1?"
-
-**Yes.** Phase 1 provides:
-- Full compliance enforcement via policy door
-- All 28 tools functional
-- Voice-first interaction via Gemini Live
-- Complete test coverage (211+ tests)
-
-The persona-switching approach is simpler but equally compliant.
-
-### "Why not start with multi-agent?"
-
-1. **Faster iteration**: Single agent is easier to develop and debug
-2. **Lower latency**: No inter-agent overhead for voice calls
-3. **Validate business logic first**: Compliance rules are independent of architecture
-4. **De-risk**: Phase 1 proves the concept before adding complexity
-
-### "What's lost in Phase 1?"
-
-1. **Scalability**: Single agent can't be scaled independently by function
-2. **Specialization**: Can't use different models for different agents
-3. **Isolation**: All personas share context (which is actually useful for now)
-
-These become important at scale, hence Phase 2.
+| Enhancement | Description |
+|-------------|-------------|
+| **LO Agent** | New agent supporting licensed loan officers |
+| **MCP Integration** | Connect to LOS, CRM, pricing engines |
+| **Phone Channel** | Direct phone integration via Twilio |
+| **Multi-language** | Spanish-language support via Gemini |
 
 ---
 
 ## Summary
 
-| | Phase 1 (Current) | Phase 2 (Planned) |
-|---|---|---|
-| **Architecture** | Single agent, multiple personas | Multiple agents, supervisor pattern |
-| **Compliance** | ✅ Full (policy door) | ✅ Full (policy door per agent) |
-| **Tools** | ✅ All 28 functional | ✅ Plus MCP integrations |
-| **Voice** | ✅ Gemini Live | ✅ Gemini Live |
-| **Multi-agent** | ❌ Simulated via personas | ✅ True ADK sub_agents |
-| **LO Agent** | ❌ Not included | ✅ Included |
+The system uses **production-ready multi-agent architecture** with:
+- ✅ ADK native `sub_agents` for agent orchestration
+- ✅ Policy door on every agent for compliance
+- ✅ 29 tools across 3 specialized agents
+- ✅ Gemini Live for real-time voice
+- ✅ 230+ tests including 12 golden eval scenarios
 
-**Phase 1 is production-ready for the pilot. Phase 2 adds scale and extensibility.**
+---
+
+*Updated December 2026 to reflect current implementation.*

@@ -19,7 +19,7 @@ Open <http://localhost:8000>, tap the microphone and start talking about your mo
 |--------|-------------|
 | `mortgage/` | Main application — voice agent, tools, policies, and frontend |
 | `assets/mortgage/` | Mortgage product data and knowledge base |
-| `tests/` | Test suite (200 automated tests) |
+| `tests/` | Test suite (230+ automated tests including 12 golden eval scenarios) |
 | `docs/` | All documentation (requirements, user stories, ADRs, architecture) |
 | `deployment/` | Docker and deployment configurations |
 | `.github/workflows/` | CI/CD pipelines |
@@ -62,12 +62,15 @@ All documentation is available in HTML and DOCX formats in the `docs/` folder.
 
 ## Key Features
 
-- **Multi-Agent System**: Three specialized personas (Sam, Mac, Ivy)
-- **Policy Door**: Every tool call validated for compliance
-- **State Rules**: Texas, California, Florida HELOC regulations enforced
-- **Two-Level Verification**: Basic and strong identity checks
-- **Payment Authorization**: Three-step flow with explicit consent
-- **Fail-Closed Design**: Unknown states route to human
+- **Multi-Agent System**: Three specialized agents using ADK sub_agents pattern
+  - **Sam** (Supervisor): Greets callers, routes to specialists
+  - **Mac** (Origination): HELOC eligibility, rates, new loans
+  - **Ivy** (Servicing): Balance, payments, autopay, account changes
+- **Policy Door**: Every tool call validated for compliance via `before_tool_callback`
+- **State Rules**: Texas, California, Florida HELOC regulations enforced in code
+- **Two-Level Verification**: Basic (name + phone) and strong (DOB + balance) identity checks
+- **Payment Authorization**: Three-step flow (prepare → readback → confirm) with explicit consent
+- **Fail-Closed Design**: Unknown states route to human loan officer
 
 ## Notes
 
@@ -119,6 +122,12 @@ Running Locally
   LANGFUSE_HOST=https://us.cloud.langfuse.com
 
 
+## AI Evaluation Framework
+
+The eval framework grades AI response quality using 12 golden test scenarios.
+Currently uses mock responses to validate the evaluation logic; next step is to
+wire it to grade real model transcripts.
+
 How to Run It
 
   # Grade all scenarios
@@ -138,21 +147,23 @@ How to Run It
   SUMMARY
   ----------------------------------------
   Total Scenarios: 12
-  Passed: 11
-  Failed: 1
-  Pass Rate: 91.7%
+  Passed: 12
+  Failed: 0
+  Pass Rate: 100.0%
 
   METRICS
   ----------------------------------------
-  Tool Accuracy:          95.0%
-  Response Completeness:  90.0%
+  Tool Accuracy:          100.0%
+  Response Completeness:  98.1%
   Disclaimer Compliance:  100.0%
-  Regulatory Compliance:  95.0%
+  Regulatory Compliance:  100.0%
 
   SCENARIO RESULTS
   ----------------------------------------
   [PASS] HELOC_TX_PRIMARY_ELIGIBLE
-         Tool: 100% | Response: 95%
-  [FAIL] PAYMENT_MISSING_DISCLAIMER
-         Tool: 100% | Response: 60%
-         ERROR: Required disclaimer not found
+         Tool: 100% | Response: 100%
+  [PASS] HELOC_TX_INVESTMENT_DENIED
+         Tool: 100% | Response: 77%
+  [PASS] BALANCE_INQUIRY_BASIC_VERIFICATION
+         Tool: 100% | Response: 100%
+  ... (12 scenarios total)
