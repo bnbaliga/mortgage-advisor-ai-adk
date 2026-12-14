@@ -8,8 +8,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from mortgage import servicing_tools, tools
 from mortgage.database import ServicingDatabase, use_servicing_db
 from mortgage.mortgage import IdentityStrength, MortgageStore
 from mortgage.servicing import (
@@ -19,6 +17,8 @@ from mortgage.servicing import (
     PaymentMethod,
     PaymentMethodType,
 )
+
+from mortgage import servicing_tools, tools
 
 
 def run(coro):

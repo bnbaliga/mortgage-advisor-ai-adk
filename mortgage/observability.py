@@ -27,11 +27,14 @@ Usage:
     # - Token usage and costs
 """
 
-import os
-import logging
 import atexit
-from typing import Optional
+import logging
+import os
 from functools import wraps
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from langfuse.types import TraceContext
 
 log = logging.getLogger(__name__)
 
@@ -52,12 +55,13 @@ def _setup_otel_export(public_key: str, secret_key: str, host: str) -> bool:
         return True
 
     try:
+        import base64
+
         from opentelemetry import trace
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+        from opentelemetry.sdk.resources import SERVICE_NAME, Resource
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import BatchSpanProcessor
-        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-        from opentelemetry.sdk.resources import Resource, SERVICE_NAME
-        import base64
 
         # Check if a tracer provider is already set
         current_provider = trace.get_tracer_provider()
@@ -74,9 +78,7 @@ def _setup_otel_export(public_key: str, secret_key: str, host: str) -> bool:
         auth_bytes = base64.b64encode(auth_string.encode()).decode()
 
         # Create resource
-        resource = Resource(attributes={
-            SERVICE_NAME: "homefirst-ai-mortgage-advisor"
-        })
+        resource = Resource(attributes={SERVICE_NAME: "homefirst-ai-mortgage-advisor"})
 
         # Create tracer provider
         provider = TracerProvider(resource=resource)
@@ -123,7 +125,9 @@ def init_langfuse() -> bool:
     public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
     secret_key = os.getenv("LANGFUSE_SECRET_KEY")
     # Support both LANGFUSE_HOST and LANGFUSE_BASE_URL
-    host = os.getenv("LANGFUSE_HOST") or os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
+    host = os.getenv("LANGFUSE_HOST") or os.getenv(
+        "LANGFUSE_BASE_URL", "https://cloud.langfuse.com"
+    )
 
     # Check if tracing is disabled
     if os.getenv("OTEL_SDK_DISABLED", "true").lower() == "true":
@@ -194,24 +198,25 @@ def _to_langfuse_trace_id(session_id: str) -> str:
     Langfuse requires trace_id to be 32 lowercase hex characters.
     """
     import hashlib
+
     # Hash the session_id to get a consistent 32-char hex string
-    return hashlib.md5(session_id.encode()).hexdigest()
+    return hashlib.md5(session_id.encode(), usedforsecurity=False).hexdigest()
 
 
 class SessionTrace:
     """Wrapper for Langfuse v4 trace context."""
 
-    def __init__(self, session_id: str, trace_id: str, metadata: Optional[dict] = None):
+    def __init__(self, session_id: str, trace_id: str, metadata: dict | None = None):
         self.session_id = session_id  # Original session ID
         self.trace_id = trace_id  # Langfuse-compatible trace ID
         self.metadata = metadata or {}
         self._observations = []
 
-    def get_trace_context(self) -> dict:
+    def get_trace_context(self) -> "TraceContext":
         """Get TraceContext dict for Langfuse v4 API."""
         return {"trace_id": self.trace_id}
 
-    def update(self, metadata: Optional[dict] = None):
+    def update(self, metadata: dict | None = None):
         """Update trace metadata by adding a summary event."""
         if metadata:
             self.metadata.update(metadata)
@@ -227,7 +232,7 @@ class SessionTrace:
                 log.debug("Failed to record trace summary: %s", e)
 
 
-def trace_session(session_id: str, user_id: Optional[str] = None, metadata: Optional[dict] = None):
+def trace_session(session_id: str, user_id: str | None = None, metadata: dict | None = None):
     """Create a trace for a voice session.
 
     Args:
@@ -268,11 +273,11 @@ def trace_session(session_id: str, user_id: Optional[str] = None, metadata: Opti
 
 
 def trace_tool_call(
-    trace: Optional[SessionTrace],
+    trace: SessionTrace | None,
     tool_name: str,
     input_args: dict,
     output: dict,
-    duration_ms: Optional[float] = None,
+    duration_ms: float | None = None,
     status: str = "ok",
 ):
     """Record a tool call in the trace.
@@ -308,12 +313,12 @@ def trace_tool_call(
 
 
 def trace_generation(
-    trace: Optional[SessionTrace],
+    trace: SessionTrace | None,
     model: str,
     input_text: str,
     output_text: str,
-    usage: Optional[dict] = None,
-    duration_ms: Optional[float] = None,
+    usage: dict | None = None,
+    duration_ms: float | None = None,
 ):
     """Record an LLM generation in the trace.
 
@@ -344,13 +349,13 @@ def trace_generation(
 
 
 def record_usage(
-    trace: Optional[SessionTrace],
+    trace: SessionTrace | None,
     model: str,
     input_tokens: int,
     output_tokens: int,
     turn_number: int = 1,
-    cost_usd: Optional[float] = None,
-    by_modality: Optional[dict] = None,
+    cost_usd: float | None = None,
+    by_modality: dict | None = None,
 ):
     """Record token usage as a generation observation.
 
@@ -392,12 +397,14 @@ def record_usage(
             usage=usage_data,
             metadata=metadata,
         )
-        log.debug("Recorded usage for turn %d: %d in / %d out", turn_number, input_tokens, output_tokens)
+        log.debug(
+            "Recorded usage for turn %d: %d in / %d out", turn_number, input_tokens, output_tokens
+        )
     except Exception as e:
         log.warning("Failed to record usage: %s", e)
 
 
-def score_session(trace: Optional[SessionTrace], name: str, value: float, comment: Optional[str] = None):
+def score_session(trace: SessionTrace | None, name: str, value: float, comment: str | None = None):
     """Add a score to the session (e.g., user satisfaction, task completion).
 
     Args:
@@ -423,15 +430,15 @@ def score_session(trace: Optional[SessionTrace], name: str, value: float, commen
 
 
 def finalize_session(
-    trace: Optional[SessionTrace],
+    trace: SessionTrace | None,
     model: str,
     total_tokens: int,
     input_tokens: int,
     output_tokens: int,
-    cost_usd: Optional[float] = None,
+    cost_usd: float | None = None,
     turns: int = 0,
     errored: bool = False,
-    by_modality: Optional[dict] = None,
+    by_modality: dict | None = None,
 ):
     """Finalize a session trace with summary metrics and scores.
 
@@ -500,7 +507,9 @@ def finalize_session(
 
         log.debug(
             "Finalized session trace: %d tokens, %d turns, cost $%.4f",
-            total_tokens, turns, cost_usd or 0
+            total_tokens,
+            turns,
+            cost_usd or 0,
         )
     except Exception as e:
         log.warning("Failed to finalize session: %s", e)
@@ -508,8 +517,16 @@ def finalize_session(
 
 # PII fields to redact
 _SENSITIVE_FIELDS = {
-    "full_name", "name", "phone", "phone_last_4", "email",
-    "ssn", "dob", "date_of_birth", "account_number", "card_number",
+    "full_name",
+    "name",
+    "phone",
+    "phone_last_4",
+    "email",
+    "ssn",
+    "dob",
+    "date_of_birth",
+    "account_number",
+    "card_number",
 }
 
 
@@ -518,14 +535,11 @@ def _redact_pii(data: dict) -> dict:
     if not isinstance(data, dict):
         return data
 
-    return {
-        k: "***REDACTED***" if k.lower() in _SENSITIVE_FIELDS else v
-        for k, v in data.items()
-    }
+    return {k: "***REDACTED***" if k.lower() in _SENSITIVE_FIELDS else v for k, v in data.items()}
 
 
 # Decorator for tracing async functions
-def observe(name: Optional[str] = None):
+def observe(name: str | None = None):
     """Decorator to trace a function call with Langfuse.
 
     Usage:
@@ -533,6 +547,7 @@ def observe(name: Optional[str] = None):
         async def check_heloc_eligibility(...):
             ...
     """
+
     def decorator(func):
         @wraps(func)
         async def wrapper(*args, **kwargs):
@@ -543,6 +558,7 @@ def observe(name: Optional[str] = None):
 
             try:
                 from langfuse.decorators import observe as lf_observe
+
                 decorated = lf_observe(name=span_name)(func)
                 return await decorated(*args, **kwargs)
             except Exception:
@@ -550,4 +566,5 @@ def observe(name: Optional[str] = None):
                 return await func(*args, **kwargs)
 
         return wrapper
+
     return decorator

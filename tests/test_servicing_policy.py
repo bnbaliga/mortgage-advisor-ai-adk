@@ -6,8 +6,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from mortgage import tools
 from mortgage.database import ServicingDatabase, use_servicing_db
 from mortgage.mortgage import IdentityStrength, MortgageStore
 from mortgage.policy import (
@@ -16,6 +14,8 @@ from mortgage.policy import (
     NEEDS_STRONG_VERIFICATION,
     mortgage_gate,
 )
+
+from mortgage import tools
 
 
 def run(coro):

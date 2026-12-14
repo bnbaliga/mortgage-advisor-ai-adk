@@ -5,9 +5,9 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
+from mortgage.mortgage import MortgageStore
 
 from mortgage import policy, tools
-from mortgage.mortgage import MortgageStore
 
 # Monday 2026-10-05, 09:00 — every test runs on the same frozen morning.
 NOW = datetime(2026, 10, 5, 9, 0)
