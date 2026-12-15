@@ -34,10 +34,12 @@ from google.genai import types
 from mortgage import events, tools
 from mortgage.agent import LIVE_MODEL, VOICE, root_agent
 from mortgage.observability import (
+    clear_session_trace,
     finalize_session,
     get_langfuse,
     init_langfuse,
     record_usage,
+    set_session_trace,
     trace_session,
 )
 from mortgage.persona import AGENT_NAME
@@ -248,6 +250,9 @@ async def ws(websocket: WebSocket):
         session_id=call_id,
         metadata={"model": LIVE_MODEL, "voice": VOICE, "environment": ENVIRONMENT},
     )
+    # Store trace for tool call tracking
+    if lf_trace:
+        set_session_trace(call_id, lf_trace)
 
     async def send(obj: dict):
         await websocket.send_text(json.dumps(obj, default=str))
@@ -400,6 +405,9 @@ async def ws(websocket: WebSocket):
                     langfuse.flush()
             except Exception as e:
                 log.debug("Failed to finalize Langfuse trace: %s", e)
+            finally:
+                # Clean up trace storage
+                clear_session_trace(call_id)
 
 
 if FRONTEND.exists():

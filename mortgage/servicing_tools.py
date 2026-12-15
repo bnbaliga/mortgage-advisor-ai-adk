@@ -25,6 +25,7 @@ from google.adk.tools.tool_context import ToolContext
 from mortgage import tools
 from mortgage.database import get_servicing_db
 from mortgage.mortgage import CallState, format_currency
+from mortgage.observability import traced_tool
 from mortgage.servicing import (
     PaymentHistory,
     PaymentMethod,
@@ -51,6 +52,7 @@ def _new_ref() -> str:
 # ------------------------------------------------------------- Balance & Info ---
 
 
+@traced_tool
 async def get_loan_balance(tool_context: ToolContext) -> dict:
     """Get the current loan balance and next payment due.
 
@@ -118,6 +120,7 @@ async def get_loan_balance(tool_context: ToolContext) -> dict:
     return result
 
 
+@traced_tool
 async def get_payment_history(limit: int = 6, tool_context: ToolContext = None) -> dict:
     """Get recent payment history for the loan.
 
@@ -171,6 +174,7 @@ async def get_payment_history(limit: int = 6, tool_context: ToolContext = None) 
     }
 
 
+@traced_tool
 async def get_payoff_quote(good_through_days: int = 10, tool_context: ToolContext = None) -> dict:
     """Get a payoff quote for the loan.
 
@@ -211,6 +215,7 @@ async def get_payoff_quote(good_through_days: int = 10, tool_context: ToolContex
 # ------------------------------------------------------------- Payment Date Changes ---
 
 
+@traced_tool
 async def change_payment_date(new_payment_day: int, tool_context: ToolContext = None) -> dict:
     """Change the monthly payment due date.
 
@@ -274,6 +279,7 @@ async def change_payment_date(new_payment_day: int, tool_context: ToolContext = 
 # ------------------------------------------------------------- Autopay Management ---
 
 
+@traced_tool
 async def get_autopay_status(tool_context: ToolContext = None) -> dict:
     """Check if autopay is enabled and which payment method is used.
 
@@ -317,6 +323,7 @@ async def get_autopay_status(tool_context: ToolContext = None) -> dict:
     return result
 
 
+@traced_tool
 async def setup_autopay(payment_method_id: str = "", tool_context: ToolContext = None) -> dict:
     """Enable autopay using a payment method on file.
 
@@ -373,6 +380,7 @@ async def setup_autopay(payment_method_id: str = "", tool_context: ToolContext =
     }
 
 
+@traced_tool
 async def cancel_autopay(tool_context: ToolContext = None) -> dict:
     """Cancel automatic payments.
 
@@ -425,6 +433,7 @@ async def cancel_autopay(tool_context: ToolContext = None) -> dict:
 # ------------------------------------------------------------- Payment Methods ---
 
 
+@traced_tool
 async def get_payment_methods(tool_context: ToolContext = None) -> dict:
     """Get all payment methods on file for the customer.
 
@@ -465,6 +474,7 @@ async def get_payment_methods(tool_context: ToolContext = None) -> dict:
     }
 
 
+@traced_tool
 async def initiate_secure_card_capture(
     card_type: str = "debit", tool_context: ToolContext = None
 ) -> dict:
@@ -509,6 +519,7 @@ async def initiate_secure_card_capture(
     }
 
 
+@traced_tool
 async def complete_secure_card_capture(
     card_network: str, last_four: str, expiration: str, tool_context: ToolContext = None
 ) -> dict:
@@ -565,6 +576,7 @@ async def complete_secure_card_capture(
     }
 
 
+@traced_tool
 async def add_bank_account(
     account_type: str,
     routing_number: str,
@@ -636,6 +648,7 @@ async def add_bank_account(
     }
 
 
+@traced_tool
 async def set_default_payment_method(
     payment_method_id: str, tool_context: ToolContext = None
 ) -> dict:
@@ -666,6 +679,7 @@ async def set_default_payment_method(
     }
 
 
+@traced_tool
 async def remove_payment_method(payment_method_id: str, tool_context: ToolContext = None) -> dict:
     """Remove a payment method from the account.
 
@@ -706,6 +720,7 @@ async def remove_payment_method(payment_method_id: str, tool_context: ToolContex
 # ------------------------------------------------------------- Make Payment ---
 
 
+@traced_tool
 async def prepare_payment(
     amount: float,
     payment_date: str = "",
@@ -792,6 +807,7 @@ async def prepare_payment(
     }
 
 
+@traced_tool
 async def confirm_payment(authorized: bool = False, tool_context: ToolContext = None) -> dict:
     """Confirm and process a prepared payment.
 

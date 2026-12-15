@@ -19,6 +19,7 @@ from mortgage.mortgage import (
     format_rate,
     spoken_time,
 )
+from mortgage.observability import traced_tool
 
 store = MortgageStore.load()
 
@@ -40,6 +41,7 @@ def _caller(tool_context: ToolContext) -> str | None:
 # ------------------------------------------------------------- company info ---
 
 
+@traced_tool
 async def get_company_info(topic: str) -> dict:
     """Look up company information: hours, contact, products, rates, or general info.
 
@@ -70,6 +72,7 @@ async def get_company_info(topic: str) -> dict:
     return {"result": "ok", **facts}
 
 
+@traced_tool
 async def get_mortgage_products(product_type: str = "") -> dict:
     """Get information about available mortgage products.
 
@@ -116,6 +119,7 @@ async def get_mortgage_products(product_type: str = "") -> dict:
 # ------------------------------------------------------------- eligibility checks ---
 
 
+@traced_tool
 async def check_heloc_eligibility(
     state: str,
     property_type: str,
@@ -172,6 +176,7 @@ async def check_heloc_eligibility(
         }
 
 
+@traced_tool
 async def check_state_regulations(state: str, product_type: str = "heloc") -> dict:
     """Look up state-specific lending regulations.
 
@@ -197,6 +202,7 @@ async def check_state_regulations(state: str, product_type: str = "heloc") -> di
     return {"result": "ok", "state": state_code, "rules": rules}
 
 
+@traced_tool
 async def get_rate_estimate(
     product_type: str, credit_score: int = 720, loan_to_value: float = 80
 ) -> dict:
@@ -234,6 +240,7 @@ async def get_rate_estimate(
 # ------------------------------------------------------------- customer verification ---
 
 
+@traced_tool
 async def verify_customer(full_name: str, phone_last_4: str, tool_context: ToolContext) -> dict:
     """Verify an existing customer's identity. Use when they say they've worked with us before.
 
@@ -286,6 +293,7 @@ async def verify_customer(full_name: str, phone_last_4: str, tool_context: ToolC
     }
 
 
+@traced_tool
 async def register_lead(
     full_name: str,
     phone: str,
@@ -334,6 +342,7 @@ async def register_lead(
 # ------------------------------------------------------------- loan officer transfer ---
 
 
+@traced_tool
 async def transfer_to_loan_officer(
     reason: str, specialty: str = "", tool_context: ToolContext = None
 ) -> dict:
@@ -377,6 +386,7 @@ async def transfer_to_loan_officer(
 # ------------------------------------------------------------- FAQ and general info ---
 
 
+@traced_tool
 async def answer_faq(question: str) -> dict:
     """Look up common mortgage questions.
 
@@ -409,6 +419,7 @@ async def answer_faq(question: str) -> dict:
     }
 
 
+@traced_tool
 async def calculate_equity(property_value: float, mortgage_balance: float) -> dict:
     """Calculate home equity and potential borrowing power.
 
@@ -438,6 +449,7 @@ async def calculate_equity(property_value: float, mortgage_balance: float) -> di
 # ------------------------------------------------------------- regulation search ---
 
 
+@traced_tool
 async def search_regulations(question: str, state: str = "") -> dict:
     """Search approved regulatory documents for information about mortgage rules.
 
@@ -477,6 +489,7 @@ async def search_regulations(question: str, state: str = "") -> dict:
 # ------------------------------------------------------------- option comparison ---
 
 
+@traced_tool
 async def compare_options(
     state: str,
     property_value: float,
@@ -590,6 +603,7 @@ async def compare_options(
 # ------------------------------------------------------------- strong verification ---
 
 
+@traced_tool
 async def verify_customer_strong(
     date_of_birth: str, approximate_loan_balance: float, tool_context: ToolContext
 ) -> dict:
@@ -680,6 +694,7 @@ async def verify_customer_strong(
 # ------------------------------------------------------------- specialist transfer ---
 
 
+@traced_tool
 async def transfer_to_specialist(specialist: str, reason: str, tool_context: ToolContext) -> dict:
     """Transfer the caller to a specialist agent (Mac or Ivy).
 

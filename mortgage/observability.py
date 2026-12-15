@@ -22,16 +22,18 @@ Usage:
     init_langfuse()
 
     # Traces are automatically captured for:
-    # - All tool calls (via ADK's OpenTelemetry)
+    # - All tool calls (via @traced_tool decorator)
     # - LLM requests and responses
     # - Token usage and costs
 """
 
 import atexit
+import contextvars
 import logging
 import os
+import time
 from functools import wraps
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from langfuse.types import TraceContext
@@ -41,6 +43,14 @@ log = logging.getLogger(__name__)
 # Langfuse client singleton
 _langfuse_client = None
 _otel_configured = False
+
+# Session trace storage (session_id -> SessionTrace)
+_session_traces: dict[str, "SessionTrace"] = {}
+
+# Context variable for current session ID (used by traced_tool decorator)
+_current_session_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "langfuse_session_id", default=None
+)
 
 
 def _setup_otel_export(public_key: str, secret_key: str, host: str) -> bool:
@@ -190,6 +200,125 @@ def shutdown_langfuse():
 def get_langfuse():
     """Get the Langfuse client singleton."""
     return _langfuse_client
+
+
+# =============================================================================
+# Session Trace Management
+# =============================================================================
+
+
+def set_session_trace(session_id: str, trace: "SessionTrace") -> None:
+    """Store a trace for a session, making it available to traced tools.
+
+    Call this after creating a trace with trace_session().
+    """
+    _session_traces[session_id] = trace
+    _current_session_id.set(session_id)
+
+
+def get_session_trace(session_id: str | None = None) -> "SessionTrace | None":
+    """Get the trace for a session.
+
+    If session_id is None, uses the current context's session ID.
+    """
+    if session_id is None:
+        session_id = _current_session_id.get()
+    if session_id:
+        return _session_traces.get(session_id)
+    return None
+
+
+def clear_session_trace(session_id: str) -> None:
+    """Remove a session's trace (call when session ends)."""
+    _session_traces.pop(session_id, None)
+    if _current_session_id.get() == session_id:
+        _current_session_id.set(None)
+
+
+def traced_tool(func):
+    """Decorator to trace tool calls to Langfuse.
+
+    Automatically records tool execution time, inputs, outputs, and status.
+    Works with async tool functions.
+
+    Usage:
+        @traced_tool
+        async def my_tool(arg1: str, tool_context: ToolContext) -> dict:
+            ...
+    """
+
+    @wraps(func)
+    async def wrapper(*args, **kwargs):
+        # Try to get session_id from tool_context in args/kwargs
+        session_id = _current_session_id.get()
+
+        # Check args for ToolContext
+        for arg in args:
+            if hasattr(arg, "session") and hasattr(arg.session, "id"):
+                session_id = arg.session.id
+                break
+
+        # Check kwargs for tool_context
+        if not session_id:
+            tc = kwargs.get("tool_context")
+            if tc and hasattr(tc, "session") and hasattr(tc.session, "id"):
+                session_id = tc.session.id
+
+        trace = get_session_trace(session_id)
+
+        start_time = time.time()
+        try:
+            result = await func(*args, **kwargs)
+            duration_ms = (time.time() - start_time) * 1000
+
+            if trace:
+                # Determine status from result
+                status = "ok"
+                if isinstance(result, dict) and result.get("result") == "error":
+                    status = "error"
+
+                # Build safe input args (exclude ToolContext)
+                safe_kwargs = _safe_tool_args(kwargs)
+
+                trace_tool_call(
+                    trace=trace,
+                    tool_name=func.__name__,
+                    input_args=safe_kwargs,
+                    output=result if isinstance(result, dict) else {"result": result},
+                    duration_ms=duration_ms,
+                    status=status,
+                )
+
+            return result
+
+        except Exception as e:
+            duration_ms = (time.time() - start_time) * 1000
+            if trace:
+                safe_kwargs = _safe_tool_args(kwargs)
+                trace_tool_call(
+                    trace=trace,
+                    tool_name=func.__name__,
+                    input_args=safe_kwargs,
+                    output={"error": str(e), "type": type(e).__name__},
+                    duration_ms=duration_ms,
+                    status="error",
+                )
+            raise
+
+    return wrapper
+
+
+def _safe_tool_args(kwargs: dict) -> dict:
+    """Remove non-serializable items like ToolContext from kwargs."""
+    safe = {}
+    for k, v in kwargs.items():
+        # Skip ToolContext objects
+        if hasattr(v, "session"):
+            continue
+        # Include serializable values
+        if isinstance(v, (str, int, float, bool, type(None), list, dict)):
+            safe[k] = v
+    return safe
 
 
 def _to_langfuse_trace_id(session_id: str) -> str:
