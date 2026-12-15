@@ -335,15 +335,30 @@ def _to_langfuse_trace_id(session_id: str) -> str:
 class SessionTrace:
     """Wrapper for Langfuse v4 trace context."""
 
-    def __init__(self, session_id: str, trace_id: str, metadata: dict | None = None):
+    def __init__(
+        self,
+        session_id: str,
+        trace_id: str,
+        root_observation: Any = None,
+        metadata: dict | None = None,
+    ):
         self.session_id = session_id  # Original session ID
         self.trace_id = trace_id  # Langfuse-compatible trace ID
+        self.root_observation = root_observation  # Root agent observation
         self.metadata = metadata or {}
         self._observations = []
 
     def get_trace_context(self) -> "TraceContext":
         """Get TraceContext dict for Langfuse v4 API."""
         return {"trace_id": self.trace_id}
+
+    def end(self, output: dict | None = None):
+        """End the root observation."""
+        if self.root_observation:
+            try:
+                self.root_observation.end(output=output)
+            except Exception as e:
+                log.debug("Failed to end root observation: %s", e)
 
     def update(self, metadata: dict | None = None):
         """Update trace metadata by adding a summary event."""
@@ -379,21 +394,29 @@ def trace_session(session_id: str, user_id: str | None = None, metadata: dict | 
         # Convert session_id to valid Langfuse trace_id format
         trace_id = _to_langfuse_trace_id(session_id)
 
-        # Create the trace wrapper
-        trace = SessionTrace(session_id=session_id, trace_id=trace_id, metadata=metadata)
-
-        # In Langfuse v4, we create an event to start the trace
+        # Build metadata
         full_metadata = metadata.copy() if metadata else {}
         full_metadata["session_id"] = session_id  # Store original ID
         if user_id:
             full_metadata["user_id"] = user_id
-        full_metadata["tags"] = ["mortgage-advisor", "voice"]
 
-        _langfuse_client.create_event(
-            trace_context=trace.get_trace_context(),
-            name="voice_session_start",
+        # Create the root agent observation - this establishes the trace
+        root_obs = _langfuse_client.start_observation(
+            trace_context={"trace_id": trace_id},
+            name="voice_session",
+            as_type="agent",
+            input={"session_id": session_id},
             metadata=full_metadata,
         )
+
+        # Create the trace wrapper
+        trace = SessionTrace(
+            session_id=session_id,
+            trace_id=trace_id,
+            root_observation=root_obs,
+            metadata=metadata,
+        )
+
         log.debug("Created Langfuse trace: %s -> %s", session_id[:8], trace_id[:8])
         return trace
     except Exception as e:
@@ -519,13 +542,14 @@ def record_usage(
             metadata["cost_usd_calculated"] = cost_usd
 
         # Create generation observation with usage data
-        _langfuse_client.generation(
-            trace_id=trace.trace_id,
+        _langfuse_client.start_observation(
+            trace_context=trace.get_trace_context(),
             name=f"turn_{turn_number}",
+            as_type="generation",
             model=model,
-            usage=usage_data,
+            usage_details=usage_data,
             metadata=metadata,
-        )
+        ).end()
         log.debug(
             "Recorded usage for turn %d: %d in / %d out", turn_number, input_tokens, output_tokens
         )
@@ -547,7 +571,7 @@ def score_session(trace: SessionTrace | None, name: str, value: float, comment: 
 
     try:
         # Use Langfuse's proper score API
-        _langfuse_client.score(
+        _langfuse_client.create_score(
             trace_id=trace.trace_id,
             name=name,
             value=value,
@@ -607,13 +631,14 @@ def finalize_session(
             metadata["cost_usd"] = cost_usd
 
         # Create a final summary generation observation
-        _langfuse_client.generation(
-            trace_id=trace.trace_id,
+        _langfuse_client.start_observation(
+            trace_context=trace.get_trace_context(),
             name="session_summary",
+            as_type="generation",
             model=model,
-            usage=usage_data,
+            usage_details=usage_data,
             metadata=metadata,
-        )
+        ).end()
 
         # Add scores based on call outcome
         # Score: call_completion (1.0 = completed normally, 0.0 = errored)
@@ -632,6 +657,16 @@ def finalize_session(
             name="conversation_depth",
             value=depth_score,
             comment=f"{turns} conversation turns",
+        )
+
+        # End the root agent observation
+        trace.end(
+            output={
+                "total_tokens": total_tokens,
+                "turns": turns,
+                "cost_usd": cost_usd,
+                "errored": errored,
+            }
         )
 
         log.debug(
